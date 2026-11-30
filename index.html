@@ -1304,36 +1304,41 @@ const PX = (() => {
       const per = PERIODS.find(p => p[0] === st.per), ser = S[per[1]], total = ser.c.length, n = zoom ? zoom.b - zoom.a + 1 : Math.min(per[2], total), i0 = zoom ? zoom.a : total - n, I = inds(ser);
       const panels = INDS.map(([k]) => k).filter(k => st.ind[k]);
       const W = Math.max(280, Math.floor(svg.getBoundingClientRect().width || svg.parentNode.clientWidth || 340));
-      const ML = 2, MR = 46, pT = 8, pB = 226, vT = 240, vB = 282, PH = 66, PG = 10, plotW = W - ML - MR, step = plotW / n, bw = Math.max(1, Math.min(24, step * 0.66));
-      const bottom = vB + panels.length * (PH + PG), H = bottom + 26;
+      const ML = 2, MR = 46, pT = 8, pB = 250, vB = 258, PH = 66, PG = 10, plotW = W - ML - MR, step = plotW / n, bw = Math.max(1, Math.min(24, step * 0.66));
+      const bottom = vB + panels.length * (PH + PG), H = bottom + 28;
       let lo = Infinity, hi = -Infinity, vmax = 0;
       for (let i = i0; i < i0 + n; i++) {
         const a = st.type === 'candle' ? ser.l[i] : ser.c[i], b = st.type === 'candle' ? ser.h[i] : ser.c[i];
         if (a < lo) lo = a; if (b > hi) hi = b; if (ser.v[i] > vmax) vmax = ser.v[i];
       }
       const pad = (hi - lo || hi * 0.02) * 0.06; lo -= pad; hi += pad;
-      const y = v => pT + (hi - v) / (hi - lo) * (pB - pT), x = k => ML + (k + 0.5) * step, vy = v => vB - (vmax ? v / vmax : 0) * (vB - vT);
+      const y = v => pT + (hi - v) / (hi - lo) * (pB - pT), x = k => ML + (k + 0.5) * step;
       const tk = ticks(lo, hi, 4);
       let s = '';
       tk.out.forEach(v => { s += `<line x1="${ML}" x2="${W - MR}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--line)" stroke-width="1"/><text x="${W - MR + 6}" y="${(y(v) + 3.5).toFixed(1)}">${v.toFixed(tk.dec)}</text>`; });
       s += `<line x1="${ML}" x2="${W - MR}" y1="${vB}" y2="${vB}" stroke="var(--line)"/>`;
-      const nl = n > 60 ? 4 : 3;
-      for (let q = 0; q < nl; q++) {
-        const k = Math.round((n - 1) * (q + 0.5) / nl), t = String(ser.t[i0 + k]);
-        const lab = per[1] === 'W' || n > 130 ? `${t.slice(2, 4)}-${t.slice(4, 6)}` : `${t.slice(4, 6)}-${t.slice(6)}`;
-        s += `<text x="${x(k).toFixed(1)}" y="${bottom + 14}" text-anchor="middle">${lab}</text>`;
+      // x 축: 달이 바뀌는 봉에 '9월' 같은 눈금 (1월은 '26년'). 너무 촘촘하면 2·3·4·6·12개월 간격으로 성기게 한다
+      const mk = [];
+      for (let k = 1; k < n; k++) { const t = String(ser.t[i0 + k]), pt = String(ser.t[i0 + k - 1]); if (t.slice(4, 6) !== pt.slice(4, 6)) mk.push({k, m: +t.slice(4, 6), y: t.slice(2, 4)}); }
+      const need = Math.ceil(40 / (plotW / Math.max(1, mk.length))), iv = [1, 2, 3, 4, 6, 12].find(v => v >= need) || 12;
+      let shown = 0;
+      mk.forEach(o => {
+        if ((o.m - 1) % iv !== 0 || x(o.k) < ML + 14 || x(o.k) > W - MR - 12) return;
+        s += `<line x1="${x(o.k).toFixed(1)}" x2="${x(o.k).toFixed(1)}" y1="${bottom}" y2="${bottom + 4}" stroke="var(--text-3)"/><text x="${x(o.k).toFixed(1)}" y="${bottom + 16}" text-anchor="middle">${o.m === 1 ? "'" + o.y : o.m + '월'}</text>`; shown++;
+      });
+      if (shown < 2) for (let q = 0; q < 3; q++) {                  // 달이 거의 안 바뀌는 좁은 구간은 날짜(월-일)로
+        const k = Math.round((n - 1) * (q + 0.5) / 3), t = String(ser.t[i0 + k]);
+        s += `<text x="${x(k).toFixed(1)}" y="${bottom + 16}" text-anchor="middle">${t.slice(4, 6)}-${t.slice(6)}</text>`;
       }
       let vs = '', body = '', wick = '';
       for (let k = 0; k < n; k++) {
         const i = i0 + k, up = ser.c[i] >= ser.o[i], c = col(up), cx = x(k);
-        vs += `<rect x="${(cx - bw / 2).toFixed(1)}" y="${vy(ser.v[i]).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0, vB - vy(ser.v[i])).toFixed(1)}" fill="${c}" opacity=".5"/>`;
         if (st.type === 'candle') {
           wick += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${y(ser.h[i]).toFixed(1)}" y2="${y(ser.l[i]).toFixed(1)}" stroke="${c}" stroke-width="1"/>`;
           const yo = y(ser.o[i]), yc = y(ser.c[i]);
           body += `<rect x="${(cx - bw / 2).toFixed(1)}" y="${Math.min(yo, yc).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, Math.abs(yo - yc)).toFixed(1)}" fill="${c}"/>`;
         }
       }
-      s += vs + `<text x="${ML + 2}" y="${vT + 9}" style="font-size:10px">거래량</text>`;
       const trendUp = ser.c[i0 + n - 1] >= ser.c[i0];
       if (st.type === 'line') {
         let d = ''; for (let k = 0; k < n; k++) d += `${k ? 'L' : 'M'}${x(k).toFixed(1)},${y(ser.c[i0 + k]).toFixed(1)}`;
@@ -1512,9 +1517,8 @@ function openSheet(t, noPush) {
     html += `<div class="d-state"><span class="d-left"><span class="qchip ${i.quad}">${QN[i.quad]}</span> ${i.sig === 'up' ? '<b style="color:var(--sig)">▲ 상승 진입</b>' : i.sig === 'dn' ? '<b style="color:var(--dn)">▼ 하락 진입</b>' : ''} <span style="color:var(--text-2);font-size:13px">${stateText(i)}</span></span>${hasHold ? `<button type="button" class="hold-pill" id="sheet-hold"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="8"/><path d="M12 4v8h8"/></svg>${HOLD_LABEL}<svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>` : ''}</div>
       <div class="kv"><div><small>1개월</small><b class="${cls(i.x1)}">${fp(i.x1)}</b></div><div><small>3개월</small><b class="${cls(i.x3)}">${fp(i.x3)}</b></div><div><small>속도 변화</small><b class="${cls(i.pace)}">${fpp(i.pace)}</b></div></div>
       ${quadSVG([i], {w: 330, h: 230, focus: i.t, trails: true})}
-      <section class="pxcard" id="px-card"></section>
       <table><thead><tr><th>시점</th><th>1개월</th><th>3개월</th><th>위치</th></tr></thead><tbody>` +
-      i.h.map((p, k) => `<tr><td>${SNAP[k]} <span style="color:var(--text-3)">${D.snaps[k].slice(5)}</span></td><td class="${cls(p[0])}">${fp(p[0])}</td><td class="${cls(p[1])}">${fp(p[1])}</td><td><span class="qchip ${quadOf(p[0], p[1])}">${QN[quadOf(p[0], p[1])]}</span></td></tr>`).join('') + `</tbody></table>`;
+      i.h.map((p, k) => `<tr><td>${SNAP[k]} <span style="color:var(--text-3)">${D.snaps[k].slice(5)}</span></td><td class="${cls(p[0])}">${fp(p[0])}</td><td class="${cls(p[1])}">${fp(p[1])}</td><td><span class="qchip ${quadOf(p[0], p[1])}">${QN[quadOf(p[0], p[1])]}</span></td></tr>`).join('') + `</tbody></table><section class="pxcard" id="px-card"></section>`;
   }
   html += `</div>`;
   $('sheet').innerHTML = html + `</div>`;
